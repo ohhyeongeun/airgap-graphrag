@@ -80,7 +80,10 @@ class Index:
     def _graph_build(self, conn: sqlite3.Connection) -> None:
         self.types = {}
         self.aliases: dict[str, Counter] = defaultdict(Counter)
-        for r in conn.execute("SELECT m.entity_id, m.surface, m.chunk_id, e.type FROM l2_mentions m JOIN l2_entities e ON e.id = m.entity_id"):
+        for r in conn.execute(
+            """SELECT m.entity_id, m.surface, m.chunk_id, e.type FROM l2_mentions m
+               JOIN l2_entities e ON e.id = m.entity_id"""
+        ):
             if r["chunk_id"] in self.chunks:
                 self.types[r["entity_id"]] = r["type"]
                 self.aliases[r["entity_id"]][r["surface"]] += 1

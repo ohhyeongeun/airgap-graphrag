@@ -191,7 +191,8 @@ class QueryTest(unittest.TestCase):
 
     def test_llm_claims_are_verified(self):
         fake = FakeLLM(
-            "만료 30일 전 경보를 추가한다 [D020-1]\n장애는 99분간 이어졌다 [D020-1]\n근거 없는 문장이다\n비공개 문서 인용이다 [D023-1]"
+            "만료 30일 전 경보를 추가한다 [D020-1]\n장애는 99분간 이어졌다 [D020-1]\n"
+            "근거 없는 문장이다\n비공개 문서 인용이다 [D023-1]"
         )
         res = Orchestrator(self.public, fake).ask("구름다리 접속이 중단된 원인과 재발 방지책은?")
         self.assertEqual([c["text"] for c in res["claims"]], ["만료 30일 전 경보를 추가한다"])
