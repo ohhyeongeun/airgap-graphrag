@@ -1,0 +1,62 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+        python: ["3.11", "3.12", "3.13"]
+    runs-on: ${{ matrix.os }}
+    env:
+      PYTHONPATH: src
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -W error::ResourceWarning -m unittest discover -s tests -v
+      - name: 품질 게이트
+        run: python -m airgap_graphrag eval
+
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.12"
+      - run: pip install ruff build
+      - run: ruff check .
+      - name: 휠에서 설치해도 동작하는지 확인
+        run: |
+          python -m build --wheel
+          python -m venv /tmp/v && /tmp/v/bin/pip install dist/*.whl
+          cd /tmp && /tmp/v/bin/agr eval
+
+  kubernetes:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t airgap-graphrag:0.1.0 .
+      - run: kind create cluster --wait 120s
+      - run: kind load docker-image airgap-graphrag:0.1.0
+      - run: kubectl apply -k deploy/base
+      - run: kubectl rollout status deployment/airgap-graphrag --timeout=120s
+      - name: 클러스터 안의 서비스에 질의
+        run: |
+          kubectl port-forward service/airgap-graphrag 8080:80 &
+          for i in $(seq 20); do curl -fsS localhost:8080/readyz && break; sleep 1; done
+          curl -fsS localhost:8080/api/ask -d '{"question":"솜사탕정밀을 인수한 회사는?"}' | tee answer.json
+          jq -e '.entities == ["푸른고래전자"]' answer.json
+      - name: vLLM 구성 스키마 검사(GPU 실행은 하지 않음)
+        run: kubectl apply -k deploy/vllm --dry-run=server
+      - if: failure()
+        run: kubectl describe pods; kubectl logs -l app=airgap-graphrag --all-containers

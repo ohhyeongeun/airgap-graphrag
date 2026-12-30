@@ -1,0 +1,95 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: airgap-graphrag
+spec:
+  replicas: 2
+  selector:
+    matchLabels: {app: airgap-graphrag}
+  template:
+    metadata:
+      labels: {app: airgap-graphrag}
+      annotations:
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "8080"
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        fsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: pipeline
+          image: airgap-graphrag:0.1.0
+          command: ["python", "-m", "airgap_graphrag", "pipeline"]
+          securityContext: &locked
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources: &small
+            requests: {cpu: 50m, memory: 64Mi}
+            limits: {cpu: "1", memory: 256Mi}
+          volumeMounts: &mounts
+            - {name: data, mountPath: /data}
+      containers:
+        - name: api
+          image: airgap-graphrag:0.1.0
+          command: ["python", "-m", "airgap_graphrag", "serve", "--host", "0.0.0.0"]
+          env:
+            - name: AGR_TOKENS
+              valueFrom:
+                secretKeyRef: {name: airgap-graphrag-tokens, key: tokens, optional: true}
+          ports:
+            - {name: http, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /readyz, port: http}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /healthz, port: http}
+          securityContext: *locked
+          resources: *small
+          volumeMounts: *mounts
+      volumes:
+        - name: data
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: airgap-graphrag
+spec:
+  selector: {app: airgap-graphrag}
+  ports:
+    - {name: http, port: 80, targetPort: http}
+---
+# 폐쇄망 가정: DNS와 같은 네임스페이스의 LLM 외에는 나가는 통신을 막는다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: airgap-graphrag-egress
+spec:
+  podSelector:
+    matchLabels: {app: airgap-graphrag}
+  policyTypes: ["Egress"]
+  egress:
+    - to:
+        - namespaceSelector:
+            matchLabels: {kubernetes.io/metadata.name: kube-system}
+      ports:
+        - {protocol: UDP, port: 53}
+        - {protocol: TCP, port: 53}
+    - to:
+        - podSelector:
+            matchLabels: {app: vllm}
+      ports:
+        - {protocol: TCP, port: 8000}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: airgap-graphrag
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: airgap-graphrag}

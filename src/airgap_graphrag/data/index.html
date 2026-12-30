@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>airgap-graphrag</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f7f5;--card:#fff;--ink:#1c2320;--sub:#5b6661;--line:#d9dedb;--acc:#0f6b52;--soft:#e3f0eb}
+@media(prefers-color-scheme:dark){:root{--bg:#121614;--card:#1b211e;--ink:#e8edea;--sub:#9daaa4;--line:#303a35;--acc:#6fcfb0;--soft:#1f3a31}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.65 "Pretendard","Malgun Gothic","Apple SD Gothic Neo",sans-serif;word-break:keep-all;overflow-wrap:anywhere}
+main{max-width:820px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:1.5rem;margin:0 0 4px}h2{font-size:1rem;margin:28px 0 8px}
+p{margin:0 0 16px}.sub{color:var(--sub);font-size:.9rem}
+form{display:flex;gap:8px;flex-wrap:wrap}
+input{flex:1 1 300px;min-width:0;padding:12px 14px;font:inherit;color:inherit;background:var(--card);border:1px solid var(--line);border-radius:8px}
+#token{flex:0 1 160px}
+button{font:inherit;cursor:pointer;border-radius:8px;border:1px solid var(--line);background:var(--card);color:inherit;padding:8px 12px;text-align:left}
+button.go{background:var(--acc);border-color:var(--acc);color:var(--bg);font-weight:700;padding:12px 20px}
+button:disabled{opacity:.6;cursor:progress}
+:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.ex{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}.ex button{font-size:.875rem}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px 18px}
+.claim+.claim{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.id{font:.8rem ui-monospace,Consolas,monospace;color:var(--acc);margin-left:6px}
+.chain{display:flex;flex-wrap:wrap;align-items:center;gap:6px}.chain+.chain{margin-top:12px}
+.node{background:var(--soft);border-radius:6px;padding:3px 9px}.rel{font:.75rem ui-monospace,Consolas,monospace;color:var(--sub)}
+ul{margin:0;padding:0;list-style:none}li+li{margin-top:10px}
+</style>
+</head>
+<body>
+<main>
+<h1>문서와 관계를 함께 읽는 질의응답</h1>
+<p class="sub">모든 답변에 근거 문서가 붙습니다. 근거가 없으면 답하지 않습니다. 예시 데이터는 전부 가상입니다.</p>
+<form id="f">
+<input id="q" aria-label="질문" placeholder="질문을 입력하세요" maxlength="500" required>
+<input id="token" type="password" aria-label="접근 토큰(선택)" placeholder="접근 토큰(선택)" autocomplete="off">
+<button class="go">질문하기</button>
+</form>
+<div class="ex" id="ex"></div>
+<div id="out" aria-live="polite"></div>
+</main>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,cls,text)=>{const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e};
+const REL={AFFECTS:"영향",USES:"포함",OPERATES:"운영",DEVELOPS:"개발",SUPPLIES:"공급",ACQUIRED:"인수",LOCATED_IN:"위치"};
+for(const q of ["FVE-2026-1001의 영향을 받는 제품을 운영하는 기업은?","BlueWhale Electronics에 부품을 공급하는 기업은?","구름다리 접속이 중단된 원인과 재발 방지책은?","화성 탐사선 발사 일정은?"]){
+  const b=el("button","",q);b.type="button";b.onclick=()=>{$("q").value=q;$("f").requestSubmit()};$("ex").append(b)}
+function section(title,...kids){const c=el("div","card");c.append(...kids);$("out").append(el("h2","",title),c)}
+$("f").onsubmit=async ev=>{
+  ev.preventDefault();const go=document.querySelector(".go");go.disabled=true;
+  try{
+    const headers={"Content-Type":"application/json"},t=$("token").value;
+    if(t)headers.Authorization="Bearer "+t;
+    const r=await fetch("/api/ask",{method:"POST",headers,body:JSON.stringify({question:$("q").value})});
+    const d=await r.json();$("out").replaceChildren();
+    if(!r.ok){section("요청을 처리하지 못했습니다",el("div","",d.error));return}
+    section("답변",...(d.abstained?[el("div","",d.answer)]:d.claims.map(c=>{const x=el("div","claim",c.text);c.citations.forEach(i=>x.append(el("span","id",i)));return x})));
+    if(d.paths.length)section("관계 경로",...d.paths.map(p=>{const c=el("div","chain");p.nodes.forEach((n,i)=>{
+      if(i){const e=p.edges[i-1],fwd=e.dst===n.name;c.append(el("span","rel",fwd?`─${REL[e.rel]}→`:`←${REL[e.rel]}─`))}
+      c.append(el("span","node",n.name))});return c}));
+    if(d.sources.length){const u=el("ul");d.sources.forEach(s=>{const li=el("li"),h=el("div","",s.title);h.append(el("span","id",s.id));li.append(h,el("div","sub",s.text));u.append(li)});section("근거 문서",u)}
+    const u=el("ul","sub");d.trace.forEach(s=>u.append(el("li","",`${s.agent} · ${s.ms}ms · ${s.note}`)));section("처리 과정",u);
+  }catch{$("out").replaceChildren();section("서버에 연결하지 못했습니다",el("div","","서버가 실행 중인지 확인한 뒤 다시 시도하세요."))}
+  finally{go.disabled=false}
+};
+</script>
+</body>
+</html>

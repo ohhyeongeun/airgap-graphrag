@@ -1,0 +1,18 @@
+# GitOps 예시. 폐쇄망에서는 repoURL을 내부 Git 미러 주소로 바꾼다.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: airgap-graphrag
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: https://github.com/ohhyeongeun/airgap-graphrag.git
+    targetRevision: main
+    path: deploy/base
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: graphrag
+  syncPolicy:
+    automated: {prune: true, selfHeal: true}
+    syncOptions: ["CreateNamespace=true"]

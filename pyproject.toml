@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "airgap-graphrag"
+version = "0.1.0"
+description = "폐쇄망에서 외부 패키지 없이 동작하는 한국어 GraphRAG 에이전트 플랫폼"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+dependencies = []
+
+[project.scripts]
+agr = "airgap_graphrag.__main__:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+airgap_graphrag = ["data/*"]
+
+[tool.ruff]
+line-length = 130
+target-version = "py311"
+
+[tool.ruff.lint]
+select = ["E", "F", "B", "I", "UP", "S"]
+# S608: 테이블명과 노드 별칭만 코드가 만들고 사용자 값은 모두 바인딩한다.
+# S310: LLM 주소는 assert_internal로 스킴과 사설망 여부를 검사한다.
+ignore = ["S608", "S310", "B905"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]

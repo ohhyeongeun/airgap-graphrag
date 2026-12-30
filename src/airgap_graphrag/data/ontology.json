@@ -1,0 +1,26 @@
+{
+  "org_suffixes": ["전자", "반도체", "소프트", "물류", "정밀", "보안", "연구원", "통신", "화학"],
+  "org_stopwords": ["정보보안", "사이버보안", "이동통신", "정보통신", "전력반도체", "국제물류", "석유화학"],
+  "quoted_types": {
+    "PRODUCT": ["방화벽", "관제 플랫폼", "문서관리 시스템", "VPN", "제품"],
+    "COMPONENT": ["라이브러리", "모듈", "구성요소"]
+  },
+  "vuln_pattern": "[A-Z]{3}-\\d{4}-\\d{4,}",
+  "locations": ["서울", "부산", "대구", "인천", "광주", "대전", "울산", "세종", "청주", "창원", "수원", "포항"],
+  "relations": [
+    {"name": "SUPPLIES", "src": ["ORG"], "dst": ["ORG"], "dst_josa": ["에", "에게"], "trigger": "공급|납품"},
+    {"name": "ACQUIRED", "src": ["ORG"], "dst": ["ORG"], "dst_josa": ["을", "를"], "trigger": "인수"},
+    {"name": "DEVELOPS", "src": ["ORG"], "dst": ["PRODUCT", "COMPONENT"], "dst_josa": ["을", "를"], "trigger": "개발|출시"},
+    {"name": "OPERATES", "src": ["ORG"], "dst": ["PRODUCT"], "dst_josa": ["을", "를"], "trigger": "도입|운영"},
+    {"name": "USES", "src": ["PRODUCT"], "dst": ["COMPONENT"], "dst_josa": ["을", "를"], "trigger": "사용|포함|탑재"},
+    {"name": "AFFECTS", "src": ["VULN"], "dst": ["COMPONENT", "PRODUCT"], "dst_josa": ["에", "에서"], "trigger": "영향|발견"},
+    {"name": "LOCATED_IN", "src": ["ORG"], "dst": ["LOC"], "dst_josa": ["에"], "trigger": "본사|공장|위치|지역"}
+  ],
+  "question_targets": {
+    "ORG": "기업|회사|기관|업체",
+    "PRODUCT": "제품|시스템|플랫폼",
+    "COMPONENT": "라이브러리|구성요소|모듈",
+    "VULN": "취약점",
+    "LOC": "지역|도시"
+  }
+}
