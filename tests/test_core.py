@@ -7,7 +7,7 @@ from collections import Counter
 from pathlib import Path
 from unittest import mock
 
-from airgap_graphrag import analytics, evaluate, kg, llm, pipeline, store
+from airgap_graphrag import agents, analytics, evaluate, kg, llm, pipeline, store
 from airgap_graphrag.agents import ABSTAIN, Orchestrator
 from airgap_graphrag.search import Index, QueryError, cypher
 from airgap_graphrag.text import jamo_similarity, name_key, strip_josa
@@ -206,13 +206,25 @@ class QueryTest(unittest.TestCase):
             ("[D020-1][D009-1]", ["D020-1", "D009-1"]),
         ):
             with self.subTest(cite):
-                res = Orchestrator(self.public, FakeLLM(f"{text} {cite}")).ask(q)
-                self.assertEqual(res["claims"], [{"text": text, "citations": want}])
-        # 표기를 너그럽게 읽어도 열람할 수 없거나 없는 문서를 하나라도 인용하면 탈락한다.
-        for cite in ("[ D023-1 ]", "[D020-1, D023-1]", "[X900-1]", "(D020-1)", ""):
+                self.assertEqual(agents._cites(f"{text} {cite}"), want)
+        res = Orchestrator(self.public, FakeLLM(f"{text} [ D020-1 ]")).ask(q)
+        self.assertEqual(res["claims"], [{"text": text, "citations": ["D020-1"]}])
+        # 표기를 너그럽게 읽어도 열람할 수 없거나, 없거나, 질문과 무관한 문서를 하나라도 인용하면 탈락한다.
+        for cite in ("[ D023-1 ]", "[D020-1, D023-1]", "[D020-1, D009-1]", "[X900-1]", "(D020-1)", ""):
             with self.subTest(cite):
                 res = Orchestrator(self.public, FakeLLM(f"{text} {cite}")).ask(q)
                 self.assertEqual(res["writer"], "extractive")
+
+    def test_llm_irrelevant_claims_are_dropped(self):
+        # 실제 모델이 낸 문장들. 인용한 문서에는 있지만 질문의 답이 아니다.
+        fake = FakeLLM(
+            "디버그 모드를 끄고 로그 접근 권한을 제한해야 한다. [D005-2]\n외부 공유 기능을 끄는 것이 임시 조치다. [D016-2]\n"
+            "별도의 조치는 필요하지 않다. [D017-2]"
+        )
+        res = Orchestrator(self.public, fake).ask("로그에 접속 토큰이 평문으로 남는 문제의 임시 조치는?")
+        self.assertEqual([c["text"] for c in res["claims"]], ["디버그 모드를 끄고 로그 접근 권한을 제한해야 한다."])
+        fake = FakeLLM("FVE-2026-1002는 나이테로그에 영향을 준다. [D005-1]")
+        self.assertTrue(Orchestrator(self.public, fake).ask("FVE-2026-9999의 영향을 받는 제품은?")["abstained"])
 
     def test_llm_failure_falls_back(self):
         for bad in (OSError("연결 실패"), "근거 없음"):

@@ -155,10 +155,23 @@ class Orchestrator:
         return f"추출식 초안 {len(st.draft)}문장"
 
     def verify(self, st: State) -> str:
-        st.claims = [c for c in st.draft if self._supported(c)]
+        st.claims = [c for c in st.draft if self._supported(c) and ("path" in c or self._relevant(st, c))]
         for c in st.claims:
             c.pop("path", None)
         return f"통과 {len(st.claims)} / 초안 {len(st.draft)}"
+
+    def _relevant(self, st: State, claim: dict) -> bool:
+        """문서에 있는 말이라도 질문과 무관하면 답이 아니다. 인용한 문서가 모두 질문을 다루어야 한다.
+
+        질문의 핵심어와 답이 이웃 청크로 나뉘기도 해서 문서 단위로 본다. 그래프 경로의 근거는 이미 질문과 이어져 있다.
+        """
+        evidence = {c for p in st.paths for e in p["edges"] for c in e["evidence"]}
+        for cid in set(claim["citations"]) - evidence:
+            doc = self.ix.chunks[cid]["doc_id"]
+            same = [c for c, v in self.ix.chunks.items() if v["doc_id"] == doc]
+            if self.ix.coverage(st.question, *same) < MIN_COVERAGE:
+                return False
+        return True
 
     def _supported(self, claim: dict) -> bool:
         cites = claim["citations"]

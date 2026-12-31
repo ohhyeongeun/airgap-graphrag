@@ -68,9 +68,9 @@ class Index:
                 scores[cid] += self.idf(t) * f * (k1 + 1) / (f + k1 * (1 - b + b * self.len[cid] / self.avg))
         return sorted(scores.items(), key=lambda x: (-x[1], x[0]))
 
-    def coverage(self, query: str, cid: str) -> float:
-        """질문 핵심어가 청크에 들어 있는 비율(IDF 가중). 답변 보류 판단에 쓴다."""
-        text = name_key(self.chunks[cid]["title"] + self.chunks[cid]["text"])
+    def coverage(self, query: str, *cids: str) -> float:
+        """질문 핵심어가 청크(들)에 들어 있는 비율(IDF 가중). 답변 보류 판단에 쓴다."""
+        text = name_key(" ".join(self.chunks[c]["title"] + self.chunks[c]["text"] for c in cids))
         weights = {w: self.idf(w) for w in set(words(query)) if len(w) >= 2 and not _FILLER.match(w)}
         # 활용형("옮기는"/"옮기던") 차이를 줄이려고 앞 두 글자도 인정한다.
         hit = sum(v for w, v in weights.items() if w in text or ("가" <= w[0] <= "힣" and w[:2] in text))
