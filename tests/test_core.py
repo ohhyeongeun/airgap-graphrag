@@ -198,6 +198,22 @@ class QueryTest(unittest.TestCase):
         self.assertEqual([c["text"] for c in res["claims"]], ["만료 30일 전 경보를 추가한다"])
         self.assertNotIn("FVE-2026-1005", fake.user)
 
+    def test_llm_citation_formats(self):
+        text, q = "만료 30일 전 경보를 추가한다", "구름다리 접속이 중단된 원인과 재발 방지책은?"
+        for cite, want in (
+            ("[ D020-1 ]", ["D020-1"]),
+            ("[D020-1, D009-1]", ["D020-1", "D009-1"]),
+            ("[D020-1][D009-1]", ["D020-1", "D009-1"]),
+        ):
+            with self.subTest(cite):
+                res = Orchestrator(self.public, FakeLLM(f"{text} {cite}")).ask(q)
+                self.assertEqual(res["claims"], [{"text": text, "citations": want}])
+        # 표기를 너그럽게 읽어도 열람할 수 없거나 없는 문서를 하나라도 인용하면 탈락한다.
+        for cite in ("[ D023-1 ]", "[D020-1, D023-1]", "[X900-1]", "(D020-1)", ""):
+            with self.subTest(cite):
+                res = Orchestrator(self.public, FakeLLM(f"{text} {cite}")).ask(q)
+                self.assertEqual(res["writer"], "extractive")
+
     def test_llm_failure_falls_back(self):
         for bad in (OSError("연결 실패"), "근거 없음"):
             with self.subTest(bad):
