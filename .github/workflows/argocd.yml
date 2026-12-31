@@ -1,0 +1,57 @@
+name: Argo CD
+on:
+  push:
+    paths: ["deploy/**", "src/**", "Dockerfile", ".github/workflows/argocd.yml"]
+permissions:
+  contents: read
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      ARGOCD_VERSION: v3.6.7
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t airgap-graphrag:0.1.0 .
+      - run: kind create cluster --wait 120s
+      - run: kind load docker-image airgap-graphrag:0.1.0
+      - name: Argo CD 설치
+        run: |
+          kubectl create namespace argocd
+          kubectl apply -n argocd --server-side -f "https://raw.githubusercontent.com/argoproj/argo-cd/$ARGOCD_VERSION/manifests/install.yaml"
+          kubectl -n argocd rollout status deployment --timeout=300s
+          kubectl -n argocd rollout status statefulset/argocd-application-controller --timeout=300s
+      - name: 이 커밋을 바라보는 Application 등록
+        run: |
+          sed "s/targetRevision: main/targetRevision: $GITHUB_SHA/" deploy/argocd.yaml | tee app.yaml
+          grep -q "$GITHUB_SHA" app.yaml
+          kubectl apply -f app.yaml
+      - name: Git에서 동기화되어 정상 상태가 되는지 확인
+        run: |
+          kubectl -n argocd wait application/airgap-graphrag --for=jsonpath='{.status.sync.status}'=Synced --timeout=240s
+          kubectl -n argocd wait application/airgap-graphrag --for=jsonpath='{.status.health.status}'=Healthy --timeout=240s
+          test "$(kubectl -n argocd get application airgap-graphrag -o jsonpath='{.status.sync.revision}')" = "$GITHUB_SHA"
+          kubectl -n argocd get application airgap-graphrag -o wide
+          kubectl -n graphrag get all
+      - name: 배포된 서비스에 질의
+        run: |
+          kubectl -n graphrag port-forward service/airgap-graphrag 8080:80 &
+          for i in $(seq 20); do curl -fsS localhost:8080/readyz && break; sleep 1; done
+          curl -fsS localhost:8080/api/ask -d '{"question":"솜사탕정밀을 인수한 회사는?"}' | tee answer.json
+          jq -e '.entities == ["푸른고래전자"]' answer.json
+      - name: 손으로 바꾼 설정을 되돌리는지 확인(selfHeal)
+        run: |
+          kubectl -n graphrag scale deployment/airgap-graphrag --replicas=1
+          kubectl -n graphrag delete service airgap-graphrag
+          for i in $(seq 60); do
+            n=$(kubectl -n graphrag get deployment airgap-graphrag -o jsonpath='{.spec.replicas}')
+            if [ "$n" = 2 ] && kubectl -n graphrag get service airgap-graphrag 2>/dev/null; then echo "복구됨: $((i * 3))초 안"; exit 0; fi
+            sleep 3
+          done
+          echo "복구되지 않음(replicas=$n)"; exit 1
+      - if: failure()
+        run: |
+          kubectl -n argocd get application airgap-graphrag -o yaml
+          kubectl get pods -A
+          kubectl -n argocd logs statefulset/argocd-application-controller --tail=100
