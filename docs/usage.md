@@ -27,7 +27,7 @@ agr pipeline --source my.jsonl
 | `AGR_LLM_URL` | OpenAI 호환 주소. 예: `http://10.0.0.5:8000/v1`. 공인 IP는 차단 |
 | `AGR_LLM_MODEL`, `AGR_LLM_KEY` | 모델 이름과 키 |
 
-LLM을 설정하지 않으면 원문 문장을 그대로 뽑아 답합니다. 설정하면 LLM이 초안을 쓰되, 인용이 없거나 근거에 없는 숫자가 든 문장은 검증 단계에서 삭제됩니다. 이 검증은 단어 겹침을 보는 방식이라 의미가 뒤집힌 문장까지 잡아내지는 못합니다.
+LLM을 설정하지 않으면 원문 문장을 그대로 뽑아 답합니다. 설정하면 LLM이 초안을 쓰되, 인용이 없거나, 질문과 무관한 문서를 인용했거나, 근거에 없는 숫자가 든 문장은 검증 단계에서 삭제됩니다. 이 검증은 단어 겹침을 보는 방식이라 의미가 뒤집힌 문장까지 잡아내지는 못합니다.
 
 ## HTTP API
 
@@ -63,7 +63,8 @@ kubectl -n graphrag apply -k deploy/base
 ```
 
 - `deploy/vllm`은 vLLM을 함께 띄웁니다. GPU 노드와 모델이 든 `models` PVC가 필요합니다.
-- `deploy/argocd.yaml`은 GitOps 예시입니다.
+- `deploy/argocd.yaml`은 GitOps 예시입니다. `.github/workflows/argocd.yml`이 임시 클러스터에서 동기화와 자동 복구를 시험합니다.
+- 실제 LLM 점검은 [노트북](../notebooks/vllm_gpu_check.ipynb)을 T4 이상 GPU에서 실행합니다. `agr eval`은 LLM을 쓰지 않으므로 `scripts/llm_check.py`로 따로 잽니다.
 - NetworkPolicy는 이를 지원하는 CNI에서만 적용됩니다.
 - 기본 구성의 DB는 `emptyDir`이라 파드가 사라지면 감사 로그도 사라집니다. 보존하려면 영구 볼륨이나 외부 수집이 필요합니다.
 

@@ -11,7 +11,7 @@
 | 1 에이전트 개발 | 백엔드 API | ● | `server.py`, `service.py` | `HttpTest` |
 | | RAG·MCP 연동 | ● | `search.py`, `mcp.py` | `QueryTest`, `McpTest` |
 | | 멀티 에이전트 오케스트레이션 | ● | `agents.py` | `QueryTest` |
-| | 프롬프트·컨텍스트 엔지니어링 | ◐ | `agents.py` | 가짜 LLM으로만 시험 |
+| | 프롬프트·컨텍스트 엔지니어링 | ◐ | `agents.py` | 실제 모델 1종(Qwen2.5-1.5B)으로 측정 |
 | 2 서비스 기획 | AI 서비스 기획·출시 | ◐ | README, 이 문서 | 사용자 검증 없음 |
 | | 파인튜닝 | ○ | GPU와 학습 데이터 없음 | |
 | 3·4 빅데이터·지식그래프 | L0–L2 데이터 레이어 | ● | `store.py`, `pipeline.py` | `PipelineTest` |
@@ -22,8 +22,8 @@
 | | Hadoop·Spark·Kafka·Trino, Delta Lake·Iceberg | ○ | 분산 클러스터가 필요함 | |
 | 5 MLOps | Kubernetes 배포 | ● | `deploy/base` | CI의 kind 클러스터 |
 | | 모니터링 | ◐ | `/metrics` | 대시보드와 경보 없음 |
-| | LLM 서빙(vLLM) | ◐ | `deploy/vllm`, `llm.py` | 스키마 검사만 |
-| | GitOps | ◐ | `deploy/argocd.yaml` | 실행하지 않음 |
+| | LLM 서빙(vLLM) | ◐ | `deploy/vllm`, `llm.py` | Colab T4에서 같은 인자로 실행. GPU 쿠버네티스 배포는 안 함 |
+| | GitOps | ● | `deploy/argocd.yaml` | CI의 kind 클러스터에서 동기화와 자동 복구 |
 | 6 빅데이터 분석 | SQL 분석 | ● | `analytics.py` (윈도 함수, CTE) | `test_analytics` |
 | | 머신러닝 모델 | ◐ | `analytics.py` (나이브 베이즈) | 기준선과 차이 미미 |
 | 7 SW 엔지니어링·검증 | 백엔드·프론트엔드·RDBMS | ● | `server.py`, `data/index.html`, `store.py` | `HttpTest` |
